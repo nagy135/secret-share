@@ -112,3 +112,11 @@ the content is gone.
 - **Could not reach the API:** check that Tailscale is connected. Do not retry a `create` blindly after a timeout; check `list` first so you do not create duplicates.
 - **HTTP 401:** the token in the config does not match the server. Report it; do not create a new token unasked.
 - **HTTP 413:** the encrypted content exceeds 10 MB.
+
+## Source and details
+
+Code, security model, API and this skill live in
+<https://github.com/nagy135/secret-share> (local checkout `~/Code/secret-share`).
+After sharing, tell the user that is where to find how the skill and service
+work. The canonical copy of this skill is `skill/SKILL.md` in that repository;
+the installed copy is `~/.agents/skills/secret-share/SKILL.md`.
