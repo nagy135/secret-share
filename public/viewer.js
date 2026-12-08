@@ -1,4 +1,4 @@
-import { decryptShare } from './envelope.js'
+import { decryptShare, FIELDS_TYPE } from './envelope.js'
 
 const root = document.querySelector('[data-share-id]')
 const button = document.getElementById('reveal')
@@ -38,23 +38,47 @@ function downloadLink(blob, name, type) {
   })
 }
 
+function copyButton(text, label = 'Copy') {
+  const button = element('button', { type: 'button', className: 'small', textContent: label })
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      button.textContent = 'Copied'
+    } catch {
+      button.textContent = 'Copy failed: select the text instead'
+    }
+  })
+  return button
+}
+
+function parseFields(body) {
+  const fields = JSON.parse(new TextDecoder().decode(body))
+  if (!Array.isArray(fields)) throw new Error('Invalid fields')
+  return fields.map((field) => ({ name: String(field.name ?? ''), value: String(field.value ?? '') }))
+}
+
 function render({ type, name, body }, remainingViews) {
-  const blob = new Blob([body], { type })
+  let blob = new Blob([body], { type })
   const actions = element('div', { className: 'actions' })
 
-  if (type === 'text/plain') {
+  if (type === FIELDS_TYPE) {
+    const fields = parseFields(body)
+    const list = element('dl', { className: 'fields' })
+    for (const field of fields) {
+      list.append(
+        element('div', { className: 'field' }, [
+          element('dt', { textContent: field.name }),
+          element('dd', {}, [element('pre', { className: 'secret-text', textContent: field.value }), copyButton(field.value)]),
+        ]),
+      )
+    }
+    result.append(list)
+    blob = new Blob([fields.map((field) => `${field.name}: ${field.value}`).join('\n') + '\n'], { type: 'text/plain' })
+    type = 'text/plain'
+  } else if (type === 'text/plain') {
     const text = new TextDecoder().decode(body)
     result.append(element('pre', { className: 'secret-text', textContent: text }))
-    const copy = element('button', { type: 'button', className: 'small', textContent: 'Copy' })
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(text)
-        copy.textContent = 'Copied'
-      } catch {
-        copy.textContent = 'Copy failed: select the text instead'
-      }
-    })
-    actions.append(copy)
+    actions.append(copyButton(text))
   } else if (type === 'text/html') {
     // No allow-scripts or allow-same-origin: the page renders as a static document.
     const frame = element('iframe', { className: 'shared-html', title: name || 'Shared page' })

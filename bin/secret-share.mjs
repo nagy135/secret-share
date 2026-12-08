@@ -9,7 +9,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { hashPassword, sha256Hex } from '../src/auth.mjs'
-import { encryptShare, toBase64Url } from '../public/envelope.js'
+import { encryptShare, FIELDS_TYPE, toBase64Url } from '../public/envelope.js'
 
 const CONFIG_PATH = process.env.SECRET_SHARE_CONFIG || join(homedir(), '.config', 'secret-share', 'client.json')
 
@@ -26,6 +26,8 @@ const TYPES = {
 }
 
 const USAGE = `Usage:
+  secret-share create --label LABEL --field 'NAME=@PATH' [--field 'NAME=@PATH' ...]
+                      [--ttl 24h] [--views 1]
   secret-share create --label LABEL (--file PATH | --stdin) [--type MIME] [--name NAME]
                       [--ttl 24h] [--views 1] [--keep-newline]
   secret-share list
@@ -34,6 +36,10 @@ const USAGE = `Usage:
   secret-share init --api-url URL --public-url URL [--force]
   secret-share hash-password (--file PATH | --stdin)
 
+--label is shown to the recipient and on the dashboard; it is not encrypted.
+--field adds a named value read from a file (one trailing newline is removed),
+in the order given, e.g. --field 'Login=@/tmp/a' --field 'Password=@/tmp/b'.
+Values are never accepted on the command line itself.
 TTL accepts seconds or a number with s, m, h or d (max 30d). Views: 1 to 20.
 Config: ${CONFIG_PATH} (override with SECRET_SHARE_CONFIG).`
 
@@ -95,9 +101,42 @@ function print(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`)
 }
 
+function readFields(specs) {
+  return specs.map((spec) => {
+    const match = /^([^=]{1,60})=@(.+)$/s.exec(spec)
+    if (!match || !match[1].trim()) fail(`Invalid --field "${spec.split('=')[0]}": use NAME=@PATH.`)
+    const value = readFileSync(match[2], 'utf8').replace(/\r?\n$/, '')
+    if (!value) fail(`Field "${match[1].trim()}" is empty.`)
+    return { name: match[1].trim(), value }
+  })
+}
+
+async function upload(values, { type, name, body }) {
+  const config = loadConfig()
+  const { key, blob } = await encryptShare({ type, name, body })
+  const share = await api(config, 'POST', '/api/shares', {
+    label: values.label,
+    ciphertext: toBase64Url(blob),
+    ttlSeconds: parseTtl(values.ttl ?? '24h'),
+    maxViews: Number(values.views ?? 1),
+  })
+  print({
+    id: share.id,
+    label: share.label,
+    url: `${share.url}#${key}`,
+    type,
+    expiresAt: new Date(share.expiresAt).toISOString(),
+    maxViews: share.maxViews,
+  })
+}
+
 async function create(values) {
   if (!values.label) fail('--label is required.')
-  const config = loadConfig()
+  if (values.field?.length) {
+    if (values.file || values.stdin) fail('Use either --field or --file/--stdin, not both.')
+    const fields = readFields(values.field)
+    return upload(values, { type: FIELDS_TYPE, name: '', body: new TextEncoder().encode(JSON.stringify(fields)) })
+  }
   let body = readInput(values)
   const type = values.type || (values.file ? TYPES[extname(values.file).toLowerCase()] : null) || 'text/plain'
   if (type === 'text/plain' && !values['keep-newline']) {
@@ -107,20 +146,7 @@ async function create(values) {
   // Plain-text secrets often come from temporary files; their names carry no meaning.
   const name = values.name ?? (values.file && type !== 'text/plain' ? basename(values.file) : '')
 
-  const { key, blob } = await encryptShare({ type, name, body: new Uint8Array(body) })
-  const share = await api(config, 'POST', '/api/shares', {
-    label: values.label,
-    ciphertext: toBase64Url(blob),
-    ttlSeconds: parseTtl(values.ttl ?? '24h'),
-    maxViews: Number(values.views ?? 1),
-  })
-  print({
-    id: share.id,
-    url: `${share.url}#${key}`,
-    type,
-    expiresAt: new Date(share.expiresAt).toISOString(),
-    maxViews: share.maxViews,
-  })
+  return upload(values, { type, name, body: new Uint8Array(body) })
 }
 
 function summarize(share) {
@@ -167,6 +193,7 @@ async function main() {
     options: {
       label: { type: 'string' },
       file: { type: 'string' },
+      field: { type: 'string', multiple: true },
       stdin: { type: 'boolean' },
       type: { type: 'string' },
       name: { type: 'string' },

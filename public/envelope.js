@@ -6,6 +6,10 @@
 // The 32-byte key travels only in the URL fragment, which browsers never send
 // to the server, so the server stores ciphertext it cannot decrypt.
 
+// Named values (login, password, API key, note…), stored as JSON
+// [{ "name": "Login", "value": "..." }] and shown with one Copy button each.
+export const FIELDS_TYPE = 'application/vnd.secret-share.fields+json'
+
 const VERSION = 1
 const IV_BYTES = 12
 const KEY_BYTES = 32

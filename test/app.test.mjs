@@ -4,7 +4,11 @@ import { createServer } from 'node:http'
 import { after, before, describe, test } from 'node:test'
 import { promisify } from 'node:util'
 
-import { decryptShare, encryptShare, fromBase64Url, toBase64Url } from '../public/envelope.js'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { decryptShare, encryptShare, FIELDS_TYPE, fromBase64Url, toBase64Url } from '../public/envelope.js'
 import { createApp } from '../src/app.mjs'
 import { hashPassword, sha256Hex } from '../src/auth.mjs'
 import { openStore } from '../src/store.mjs'
@@ -143,6 +147,13 @@ describe('viewing', () => {
     assert.equal(store.get(share.id).views, 0)
   })
 
+  test('shows the escaped label to the recipient but not in the page title', async () => {
+    const { share } = await createShare({ label: 'Facebook <login>' })
+    const page = await (await fetch(share.url)).text()
+    assert.match(page, /<h1>Facebook &lt;login&gt;<\/h1>/)
+    assert.doesNotMatch(page.match(/<title>.*<\/title>/)[0], /Facebook/)
+  })
+
   test('sends a restrictive content security policy', async () => {
     const { share } = await createShare()
     const csp = (await fetch(share.url)).headers.get('content-security-policy')
@@ -219,6 +230,25 @@ describe('cli', () => {
     const share = await decryptShare(blob, key)
     assert.equal(share.type, 'text/plain')
     assert.equal(new TextDecoder().decode(share.body), 's3cret')
+
+    const dir = mkdtempSync(join(tmpdir(), 'secret-share-test-'))
+    writeFileSync(join(dir, 'login'), 'anna@example.com\n')
+    writeFileSync(join(dir, 'password'), 'p=ss word\n')
+    const { stdout: fieldsOut } = await run(
+      process.execPath,
+      [cli, 'create', '--label', 'Facebook login', '--field', `Login=@${join(dir, 'login')}`, '--field', `Password=@${join(dir, 'password')}`],
+      { env },
+    )
+    const fieldsShare = JSON.parse(fieldsOut)
+    assert.equal(fieldsShare.label, 'Facebook login')
+    const [fieldsLink, fieldsKey] = fieldsShare.url.split('#')
+    const fieldsBlob = new Uint8Array(await (await fetch(`${fieldsLink}/reveal`, { method: 'POST' })).arrayBuffer())
+    const decryptedFields = await decryptShare(fieldsBlob, fieldsKey)
+    assert.equal(decryptedFields.type, FIELDS_TYPE)
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(decryptedFields.body)), [
+      { name: 'Login', value: 'anna@example.com' },
+      { name: 'Password', value: 'p=ss word' },
+    ])
 
     const second = await createShare()
     const { stdout } = await run(process.execPath, [cli, 'delete', second.share.id], { env })

@@ -6,8 +6,11 @@ page or an image, with a private dashboard that keeps the access history.
 - The client encrypts content locally (AES-256-GCM). The server stores only
   ciphertext; the key lives in the link's `#fragment`, which browsers never send.
 - Links look like `https://secret.example/<22-char id>#<key>`. Opening the page
-  shows a **Reveal** button; only Reveal counts as a view, so chat link previews
-  do not use links up.
+  shows the share's title and a **Reveal** button; only Reveal counts as a view,
+  so chat link previews do not use links up. The title (`label`) is stored
+  unencrypted and is kept out of the page's `<title>`.
+- A share holds named values (login, password, API key, note…), each shown with
+  its own Copy button, or plain text, an HTML page, an image or another file.
 - Each share has a view limit (default 1, max 20) and a lifetime (default 24 h,
   max 30 days). The final view, expiry or a delete erases the ciphertext.
 - The dashboard, protected by a username and password, lists every share with
@@ -51,6 +54,8 @@ Put a TLS-terminating reverse proxy in front of the public port that sets
 node bin/secret-share.mjs init --api-url http://host:port --public-url https://secret.example
 # prints API_TOKEN_HASH=... for the server; the token stays in ~/.config/secret-share/client.json
 
+node bin/secret-share.mjs create --label 'Facebook login' \
+  --field 'Login=@/path/to/login' --field 'Password=@/path/to/password'
 printf 'hunter2' | node bin/secret-share.mjs create --label 'Wi-Fi' --stdin
 node bin/secret-share.mjs create --label 'Plan' --file plan.png --views 3 --ttl 7d
 node bin/secret-share.mjs list

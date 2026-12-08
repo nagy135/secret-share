@@ -166,8 +166,11 @@ export function viewerPage({ share }) {
     title: 'Shared with you · Secret Share',
     bodyClass: 'centered',
     scripts: ['/static/viewer.js'],
+    // The label names the share for the recipient. It stays out of <title> so
+    // chat link previews do not display it.
     body: `<main class="card viewer" data-share-id="${escapeHtml(share.id)}">
-  <h1>Something was shared with you</h1>
+  <p class="eyebrow">Shared with you</p>
+  <h1>${escapeHtml(share.label)}</h1>
   <p class="muted">${escapeHtml(views)} It expires ${formatTime(share.expiresAt)}.</p>
   <p class="muted">The content is encrypted. Your browser decrypts it after you choose Reveal.</p>
   <p class="alert" id="viewer-error" role="alert" hidden></p>
