@@ -1,6 +1,6 @@
 ---
 name: secret-share
-description: "Share a password, credentials, another secret, a private HTML page or an image through an expiring, end-to-end encrypted link on secret.infiniter.tech. Use when asked to share a secret or credentials with someone, to send something that should be viewable once or only for a limited time, or to check, list or revoke such links."
+description: "Share a login and password, another secret, a private HTML page or an image through an expiring, end-to-end encrypted link on secret.infiniter.tech. Invoking it asks for the credentials in a private input card (never in chat) and returns a one-time link. Also use it when asked to share a secret with someone, to send something viewable once or for a limited time, or to check, list or revoke such links."
 ---
 
 # Secret Share
@@ -13,6 +13,26 @@ Reveal counts as a view, so chat link previews do not use it up. The default is
 
 Viktor sees every share and its history (created, opened with client and IP,
 used up, expired, deleted) at <https://secret.infiniter.tech/dashboard>.
+
+## Default workflow when invoked
+
+An invocation, with or without arguments, is a request to share credentials.
+Do not ask in chat what to share. Run these steps right away:
+
+1. **Collect the values.** Call `request_secret` immediately with
+   `delivery: "file"` and these fields: `login` (label "Login",
+   `secret: false`) and `password` (label "Password"). Use other fields only if
+   the invocation names something else, for example an API key, a PIN or a
+   single Wi-Fi password. In `reason`, say that the values are encrypted on this
+   machine and never appear in chat.
+2. **Create the share** in a single command that reads the returned files (see
+   below). Take the label, view count and lifetime from the invocation when
+   given (for example "for Anna, 3 views, 7 days"). Otherwise use the label
+   `Login for <recipient or service>`, or `Shared login` when neither is known,
+   with the defaults of one view and 24 hours.
+3. **Reply with the link:** the complete URL including the part after `#`, when
+   it expires, how many views it allows, and one line pointing to the dashboard
+   for its status. Never repeat the secret values.
 
 ## Client
 
@@ -27,12 +47,12 @@ context or in logs. **Do not ask the user to paste a secret in chat, and never
 `cat`, echo or otherwise print secret values.**
 
 Collect secrets with the `request_secret` tool using `delivery: "file"`. Use one
-field per value (for example `username` with `secret: false`, `password`). Read
+field per value (for example `login` with `secret: false`, `password`). Read
 those files only inside the same command that creates the share:
 
 ```sh
 cli=~/Code/secret-share/bin/secret-share.mjs
-printf 'Username: %s\nPassword: %s\n' "$(cat "$username_file")" "$(cat "$password_file")" |
+printf 'Login: %s\nPassword: %s\n' "$(cat "$login_file")" "$(cat "$password_file")" |
   node "$cli" create --label 'GitLab login for Anna' --stdin
 ```
 
