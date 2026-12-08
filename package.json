@@ -1,0 +1,17 @@
+{
+  "name": "secret-share",
+  "version": "0.1.0",
+  "description": "Self-hosted, end-to-end encrypted, expiring links for sharing secrets, HTML pages and images.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "secret-share": "bin/secret-share.mjs"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test"
+  }
+}
